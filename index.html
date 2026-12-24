@@ -226,7 +226,6 @@ function vToday(){
       <input type="date" value="${day}" onchange="if(this.value){day=this.value;render()}" style="width:160px;padding:6px 8px">
       ${day!==today?`<button onclick="day='${today}';render()">Today</button>`:''}</div>
     <div class="mute" style="text-align:center;margin-top:6px">${k?'Counts in '+mLabel(k)+' salary':'Counts in next month (starts automatically)'}</div></div>
-  <div class="card"><h2>Attendance</h2>${rows}</div>
   <div class="card"><h2>Advance</h2>
     <div class="grid2"><div><label>Name</label><select id="aName">${S.emps.filter(e=>e.active).map(e=>`<option ${e.name===window._lastName?'selected':''}>${e.name}</option>`).join('')}<option>Other</option></select></div>
     <div><label>Amount ₹</label><input type="number" id="aAmt" inputmode="numeric" placeholder="1000"></div></div>
@@ -234,7 +233,8 @@ function vToday(){
     <input type="hidden" id="aDate" value="${day}">
     <button class="pri" style="width:100%;margin-top:10px" onclick="addAdv(true)">Add advance</button>
     ${advs.length?`<div style="margin-top:10px">${advs.map(a=>`<div class="adv"><div><b>${inr(a.amt)}</b> <span class="tag">${a.mode}</span> <span class="mute">${a.name}</span></div><button class="x" onclick="delAdv('${a.id}')">×</button></div>`).join('')}</div>`:'<p class="mute" style="margin-bottom:0">No advance on this day.</p>'}
-  </div>`;
+  </div>
+  <div class="card"><h2>Attendance</h2>${rows}</div>`;
 }
 function moveDay(n){day=addDays(day,n);render()}
 function mark(e,f,v){const x=Object.assign({l:0,n:0},(S.marks[day]||{})[e]);x[f]=v;ensureFor(day);change({t:'mark',d:day,e,l:x.l,n:x.n});render()}
