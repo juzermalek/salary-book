@@ -310,7 +310,10 @@ function vAdv(){
 }
 function vSum(){
   const L=ledger();
-  return `<div class="card"><div class="mute">Still to pay</div><div class="big ${L.due>=0?'green':'redt'}">${inr(L.due)}</div>
+  return `<div class="card"><h2>Share statement</h2>
+    <select id="stPer"><option value="all">All months (${L.months.length?mLabel(L.months[0].k)+' – '+mLabel(L.months[L.months.length-1].k):''})</option>${L.months.slice().reverse().map(c=>`<option value="${c.k}">${mLabel(c.k)}</option>`).join('')}</select>
+    <button class="pri" style="width:100%;margin-top:8px" onclick="shareStatement($('#stPer').value)">Share on WhatsApp (image)</button></div>
+  <div class="card"><div class="mute">Still to pay</div><div class="big ${L.due>=0?'green':'redt'}">${inr(L.due)}</div>
   <div class="mute">${L.due>=0?'You owe the staff this amount':'Staff have taken this much extra'}</div></div>
   <div class="card"><h2>Month by month</h2>
   <table><tr><th>Month</th><th>Salary</th><th>−Leave</th><th>+Night</th><th>−Adv</th><th>Balance</th></tr>
@@ -364,6 +367,66 @@ function delAdv(id){const a=S.adv.find(x=>x.id===id);if(!a)return;
   change({t:'delAdv',id});window._del=null;render();toast('Deleted')}
 function setEmp(i,f,v){change({t:'emp',i,f,v});toast('Saved')}
 function dl(name,text,type){const b=new Blob([text],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+/* ---------- statement image ---------- */
+function statementCanvas(sel){
+  const L=ledger();const ms=sel==='all'?L.months:L.months.filter(c=>c.k===sel);if(!ms.length)return null;
+  const first=ms[0],last=ms[ms.length-1];
+  const W=1080,P=56;const blocks=[];
+  const T=(t,o={})=>blocks.push(Object.assign({k:'text',t},o));
+  const Tab=(title,head,rows,al,wid,tot)=>blocks.push({k:'table',title,head,rows,al,wid,tot});
+  const r=n=>inr(n);
+  // summary
+  const sr=ms.map(c=>[mLabel(c.k),r(c.salary),'−'+r(c.leave),'+'+r(c.night),'−'+r(c.adv),r(c.close)]);
+  const t=ms.reduce((o,c)=>(o.s+=c.salary,o.l+=c.leave,o.n+=c.night,o.a+=c.adv,o),{s:0,l:0,n:0,a:0});
+  if(first.open)sr.unshift(['Balance before '+mLabel(first.k),'','','','',r(first.open)]);
+  Tab('Month summary',['Month','Salary','Leave','Night','Advance','Balance'],sr,'lrrrrr',[.17,.17,.16,.16,.17,.17],
+      ms.length>1?['Total',r(t.s),'−'+r(t.l),'+'+r(t.n),'−'+r(t.a),'']:null);
+  // per person
+  const pr=S.emps.map(e=>{let l=0,la=0,n=0,na=0;ms.forEach(c=>{const x=c.rows.find(y=>y.e.id===e.id);l+=x.l;la+=x.lAmt;n+=x.n;na+=x.nAmt});return [e.name,String(l),'−'+r(la),String(n),'+'+r(na)]});
+  Tab('Leave & night shifts',['Name','Leave days','Leave cut','Nights','Night pay'],pr,'lrrrr',[.24,.18,.2,.16,.22],['Total','','−'+r(t.l),'','+'+r(t.n)]);
+  // advances
+  const advs=ms.flatMap(c=>c.advs).sort((a,b)=>a.date.localeCompare(b.date));
+  Tab('Advances ('+advs.length+')',['Date','Name','Mode','Amount'],advs.map(a=>{const d=pd(a.date);return [d.getDate()+' '+MN[d.getMonth()]+' '+String(d.getFullYear()).slice(2),a.name,a.mode,r(a.amt)]}),'lllr',[.26,.26,.24,.24],['Total','','',r(t.a)]);
+  // measure
+  const RH=52,HH=50,TH=60,PB=26,GAP=34;
+  const bh=b=>TH+HH+b.rows.length*RH+(b.tot?RH+8:0)+PB;
+  let H=226;blocks.forEach(b=>H+=bh(b)+GAP);H+=200;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const F=(s,w)=>g.font=(w||400)+' '+s+'px system-ui,-apple-system,Roboto,sans-serif';
+  g.fillStyle='#f4f2ee';g.fillRect(0,0,W,H);
+  g.fillStyle='#1f6f5c';g.fillRect(0,0,W,190);
+  g.fillStyle='#fff';F(52,700);g.fillText('Salary Statement',P,88);
+  F(30,400);g.globalAlpha=.9;g.fillText(nice(first.p.start)+' '+first.p.start.slice(0,4)+'  –  '+nice(last.p.end)+' '+last.p.end.slice(0,4),P,140);g.globalAlpha=1;
+  let y=226;
+  const clr=c=>/^−/.test(c)?'#c0392b':/^\+/.test(c)?'#1f6f5c':'#1d1c1a';
+  for(const b of blocks){
+    const tw=W-2*P,x0=P,fs=b.head.length>5?24:28;
+    g.fillStyle='#fff';g.beginPath();g.roundRect(x0-20,y,tw+40,bh(b),22);g.fill();g.strokeStyle='#e4e0d8';g.lineWidth=2;g.stroke();
+    g.fillStyle='#1d1c1a';F(34,700);g.fillText(b.title,x0,y+46);y+=TH;
+    const xs=[];let acc=x0;b.wid.forEach(w=>{xs.push([acc,acc+w*tw]);acc+=w*tw});
+    const row=(cells,s,wt,col)=>{F(s,wt);cells.forEach((c,i)=>{g.fillStyle=typeof col==='function'?col(c):col;const a=b.al[i]==='r';g.textAlign=a?'right':'left';g.fillText(c,a?xs[i][1]:xs[i][0],y)});g.textAlign='left'};
+    const line=(yy,c)=>{g.strokeStyle=c;g.lineWidth=2;g.beginPath();g.moveTo(x0,yy);g.lineTo(x0+tw,yy);g.stroke()};
+    y+=32;row(b.head,22,600,'#77736b');y+=HH-32;line(y-4,'#e4e0d8');
+    b.rows.forEach((rw,k)=>{y+=36;row(rw,fs,400,clr);y+=RH-36;if(k<b.rows.length-1||!b.tot)if(k<b.rows.length-1)line(y-2,'#efece6')});
+    if(b.tot){line(y,'#1d1c1a');y+=40;row(b.tot,fs,700,clr);y+=RH+8-40}
+    y+=PB+GAP;
+  }
+  y-=GAP-30;
+  // footer total
+  g.fillStyle='#1f6f5c';g.beginPath();g.roundRect(P-16,y,W-2*P+32,140,22);g.fill();
+  g.fillStyle='#fff';F(30,500);g.fillText('Still to pay (till '+nice(last.p.end)+')',P+10,y+52);
+  F(56,800);g.fillText(r(last.close),P+10,y+115);
+  g.fillStyle='#77736b';F(22,400);g.fillText('Made on '+nice(ds(new Date()))+' '+new Date().getFullYear()+' · Salary Book',P,y+185);
+  return cv;
+}
+async function shareStatement(sel){
+  const cv=statementCanvas(sel);if(!cv)return toast('Nothing to share');
+  const name='salary-statement-'+(sel==='all'?'all':sel)+'.png';
+  const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
+  const file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Salary statement'});return}catch(e){if(e.name==='AbortError')return}}
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Image downloaded – send it on WhatsApp');
+}
 function share(){const l=location.origin+location.pathname+'#u='+encodeURIComponent(CFG.url)+'&k='+encodeURIComponent(CFG.key);(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Link copied – send it to your other phone'),()=>prompt('Copy this link',l))}
 function backup(){dl('salary-backup-'+ds(new Date())+'.json',JSON.stringify(S,null,1),'application/json')}
 function csv(){
