@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Salary Book</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f2ee;--card:#fff;--ink:#1d1c1a;--mute:#77736b;--line:#e4e0d8;--acc:#1f6f5c;--red:#c0392b;--amber:#c98a12;--blue:#2c5fa8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;padding-bottom:76px}
+header{background:var(--acc);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:18px;font-weight:650}
+header .due{font-size:13px;opacity:.9;margin-top:2px}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:650}
+.row{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.mute{color:var(--mute);font-size:13px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;color:var(--ink)}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+input,select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;width:100%;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{padding:7px 12px;border-radius:20px}
+.monthnav{display:flex;align-items:center;justify-content:space-between}
+.monthnav b{font-size:17px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.cal .wd{text-align:center;font-size:11px;color:var(--mute);padding:2px 0}
+.day{aspect-ratio:1/1;border:1px solid var(--line);border-radius:9px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;position:relative;padding:0}
+.day .m{font-size:9px;color:var(--mute);position:absolute;top:2px;left:4px}
+.day .tags{display:flex;gap:2px;font-size:10px;font-weight:700;margin-top:1px;min-height:13px}
+.day.L{background:#fbe4e1;border-color:#efb3ab}
+.day.H{background:#fdf1dc;border-color:#ecc988}
+.day.N{box-shadow:inset 0 -4px 0 var(--blue)}
+.tL{color:var(--red)}.tH{color:var(--amber)}.tN{color:var(--blue)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+tr.tot td{font-weight:700;border-bottom:none}
+.big{font-size:22px;font-weight:700}
+.green{color:var(--acc)}.redt{color:var(--red)}
+.step{display:inline-flex;align-items:center;gap:4px}
+.step button{padding:2px 9px;border-radius:8px}
+.step span{min-width:30px;text-align:center}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5}
+nav button{flex:1;border:none;border-radius:0;padding:12px 4px;font-size:13px;color:var(--mute);background:#fff}
+nav button.on{color:var(--acc);font-weight:700}
+.adv{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.adv:last-child{border-bottom:none}
+.tag{font-size:11px;padding:2px 7px;border-radius:10px;background:#eeebe4;color:var(--mute);margin-left:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}
+label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+.toast.show{opacity:1}
+.x{border:none;background:none;color:var(--mute);padding:4px 8px;font-size:18px}
+.hidden{display:none}
+.sync{font-size:11px;opacity:.85}
+</style>
+</head>
+<body>
+<header><div class="row between"><h1>Salary Book</h1><span class="sync" id="sync"></span></div><div class="due" id="hdrDue"></div></header>
+<main id="app"></main>
+<nav>
+  <button data-tab="month" class="on">Attendance</button>
+  <button data-tab="adv">Advances</button>
+  <button data-tab="sum">Summary</button>
+  <button data-tab="set">Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- storage: Google Sheet via Apps Script ---------- */
+const LS={cfg:'sb.cfg',cache:'sb.cache',queue:'sb.queue'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+let CFG=load(LS.cfg,null), CACHE=load(LS.cache,null), QUEUE=load(LS.queue,[]);
+(function(){const h=new URLSearchParams(location.hash.slice(1));if(h.get('u')&&h.get('k')){CFG={url:h.get('u'),key:h.get('k')};localStorage.setItem(LS.cfg,JSON.stringify(CFG));history.replaceState(null,'',location.pathname)}})();
+let S=null, SHEET=CACHE&&CACHE.sheet, syncState='';
+const clone=o=>JSON.parse(JSON.stringify(o));
+function apply(S,o){
+  switch(o.t){
+    case 'mark':{const m=S.marks[o.d]||(S.marks[o.d]={});if(!o.l&&!o.n)delete m[o.e];else m[o.e]={l:o.l,n:o.n};if(!Object.keys(m).length)delete S.marks[o.d];break}
+    case 'adj':(S.adj[o.m]||(S.adj[o.m]={}))[o.e]={l:o.l,n:o.n};break;
+    case 'adv':if(!S.adv.some(a=>a.id===o.a.id))S.adv.push(o.a);break;
+    case 'delAdv':S.adv=S.adv.filter(a=>a.id!==o.id);break;
+    case 'month':S.months[o.k]={salary:o.salary,till:o.till};break;
+    case 'emp':if(S.emps[o.i])S.emps[o.i][o.f]=o.v;break;
+    case 'set':S[o.f]=o.v;break;
+  }
+}
+function rebuild(){
+  if(!CACHE){S=null;return}
+  S=clone(CACHE.seed);S.marks=S.marks||{};S.adj=S.adj||{};
+  const seen=new Set();
+  for(const o of CACHE.ops.concat(QUEUE)){if(seen.has(o.id))continue;seen.add(o.id);apply(S,o)}
+}
+function change(o){o.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);QUEUE.push(o);localStorage.setItem(LS.queue,JSON.stringify(QUEUE));apply(S,o);hdr();setSync('Saving…');clearTimeout(change._t);change._t=setTimeout(sync,700)}
+const save=()=>hdr();
+let syncing=false;
+async function sync(){
+  if(!CFG)return;
+  if(syncing){clearTimeout(change._t);change._t=setTimeout(sync,800);return}
+  syncing=true;const sending=QUEUE.slice();
+  try{
+    let r;
+    if(sending.length||!CACHE){
+      r=await fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({k:CFG.key,ops:sending,view:S?view():null})});
+    }else r=await fetch(CFG.url+'?k='+encodeURIComponent(CFG.key));
+    const j=await r.json();
+    if(j.error)throw new Error(j.error);
+    const ids=new Set(sending.map(o=>o.id));QUEUE=QUEUE.filter(o=>!ids.has(o.id));localStorage.setItem(LS.queue,JSON.stringify(QUEUE));
+    CACHE={seed:j.seed,ops:j.ops,sheet:j.sheet};SHEET=j.sheet;localStorage.setItem(LS.cache,JSON.stringify(CACHE));
+    const first=!S;rebuild();
+    if(first&&S){cur=pickCur();who=S.emps[0].id}
+    setSync(QUEUE.length?'Saving…':'Saved to Google Sheet ✓');
+    if(!sending.length&&j.ops.length&&!view._sent){view._sent=1;}
+    render();
+    if(QUEUE.length)setTimeout(sync,300);
+  }catch(e){
+    setSync(/Wrong key/.test(e.message)?'Wrong secret word – check Settings':(QUEUE.length?'Offline – '+QUEUE.length+' change(s) waiting':'Offline – showing saved copy'));
+    if(!S)render();
+  }finally{syncing=false}
+}
+function setSync(t){syncState=t;const e=document.getElementById('sync');if(e)e.textContent=t}
+addEventListener('online',sync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+// readable tabs written into the Google Sheet
+function view(){
+  const L=ledger();const r2=n=>Math.round(n*100)/100;
+  const sum=[['Month','From','Till','Salary','Leave cut','Night pay','Earned','Advances','Balance (to pay)']];
+  L.months.forEach(c=>sum.push([mLabel(c.k),c.p.start,c.p.end,c.salary,r2(c.leave),r2(c.night),r2(c.earned),c.adv,r2(c.close)]));
+  sum.push([],['Still to pay','','','','','','','',r2(L.due)]);
+  const staff=[['Month','Name','Leave days','Leave cut ₹','Nights','Night pay ₹']];
+  L.months.forEach(c=>c.rows.forEach(r=>staff.push([mLabel(c.k),r.e.name,r.l,r2(r.lAmt),r.n,r2(r.nAmt)])));
+  const adv=[['Date','Name','Amount','Mode']];[...S.adv].sort((a,b)=>a.date.localeCompare(b.date)).forEach(a=>adv.push([a.date,a.name,Number(a.amt),a.mode]));
+  const att=[['Date','Name','Leave','Night']];
+  Object.keys(S.marks).sort().forEach(d=>S.emps.forEach(e=>{const m=S.marks[d][e.id];if(m)att.push([d,e.name,m.l===1?'Full':m.l===0.5?'Half':'',m.n?'Night':''])}));
+  return {Summary:sum,Staff:staff,Advances:adv,Attendance:att};
+}
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const inr=n=>'₹'+(Math.round(n*100)/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mLabel=k=>{const[y,m]=k.split('-');return MN[m-1]+' '+y};
+const shift=(k,n)=>{let[y,m]=k.split('-').map(Number);m+=n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+pad(m)};
+const lastDay=k=>{const[y,m]=k.split('-').map(Number);return ds(new Date(y,m,0))};
+const nice=s=>{const d=pd(s);return d.getDate()+' '+MN[d.getMonth()]};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1600)}
+
+function monthKeys(){return Object.keys(S.months).sort()}
+function period(k){
+  const prev=monthKeys().filter(x=>x<k).pop();
+  const start=prev?addDays(S.months[prev].till,1):k+'-01';
+  return {start,end:(S.months[k]||{}).till||lastDay(k)};
+}
+function calc(k){
+  const M=S.months[k];if(!M)return null;
+  const p=period(k);const rows=[];
+  for(const e of S.emps){
+    let l=0,n=0;const a=(S.adj[k]||{})[e.id];if(a){l+=a.l||0;n+=a.n||0}
+    for(const d in S.marks){if(d>=p.start&&d<=p.end){const m=S.marks[d][e.id];if(m){l+=m.l||0;n+=m.n||0}}}
+    rows.push({e,l,n,lAmt:l*e.leave,nAmt:n*e.night});
+  }
+  const leave=rows.reduce((s,r)=>s+r.lAmt,0),night=rows.reduce((s,r)=>s+r.nAmt,0);
+  const advs=S.adv.filter(a=>a.date>=p.start&&a.date<=p.end);
+  const adv=advs.reduce((s,a)=>s+Number(a.amt),0);
+  return {k,p,rows,salary:Number(M.salary),leave,night,earned:Number(M.salary)-leave+night,adv,advs};
+}
+function ledger(){
+  let bal=Number(S.opening)||0;const out=[];
+  for(const k of monthKeys()){const c=calc(k);c.open=bal;bal=bal+c.earned-c.adv;c.close=bal;out.push(c)}
+  const lastEnd=out.length?out[out.length-1].p.end:'0000';
+  const later=S.adv.filter(a=>a.date>lastEnd).reduce((s,a)=>s+Number(a.amt),0);
+  return {months:out,later,due:bal-later};
+}
+function hdr(){if(!S){$('#hdrDue').textContent='';return}const L=ledger();$('#hdrDue').textContent='Still to pay: '+inr(L.due)}
+
+/* ---------- state ---------- */
+function pickCur(){const ks=monthKeys();const t=ds(new Date());for(const k of ks){if(t<=S.months[k].till)return k}const last=ks[ks.length-1];return last?shift(last,1):t.slice(0,7)}
+let tab='month', cur='', who='', pen='L';
+
+/* ---------- views ---------- */
+function vMonth(){
+  const exists=!!S.months[cur];
+  if(!exists){
+    return `<div class="card"><div class="monthnav"><button onclick="go(-1)">‹</button><b>${mLabel(cur)}</b><button onclick="go(1)">›</button></div>
+    <p class="mute" style="margin:14px 0">This month has not started in the book yet.</p>
+    <button class="pri" onclick="startMonth()">Start ${mLabel(cur)}</button></div>`;
+  }
+  const M=S.months[cur],c=calc(cur),p=c.p;
+  const emp=S.emps.find(e=>e.id===who);
+  // calendar
+  let cells='';const first=pd(p.start);const off=(first.getDay()+6)%7;
+  for(let i=0;i<off;i++)cells+='<div></div>';
+  for(let d=p.start;d<=p.end;d=addDays(d,1)){
+    const m=(S.marks[d]||{})[who]||{};const dt=pd(d);
+    let cls='day';if(m.l===1)cls+=' L';else if(m.l===0.5)cls+=' H';if(m.n)cls+=' N';
+    const tags=(m.l===1?'<span class="tL">L</span>':m.l===0.5?'<span class="tH">½</span>':'')+(m.n?'<span class="tN">N</span>':'');
+    const mm=(dt.getDate()===1||d===p.start)?`<span class="m">${MN[dt.getMonth()]}</span>`:'';
+    cells+=`<button class="${cls}" onclick="tap('${d}')">${mm}${dt.getDate()}<span class="tags">${tags}</span></button>`;
+  }
+  const a=((S.adj[cur]||{})[who])||{l:0,n:0};
+  const hasAdj=S.adj[cur]&&Object.values(S.adj[cur]).some(x=>x.l||x.n);
+  return `
+  <div class="card">
+    <div class="monthnav"><button onclick="go(-1)">‹</button><b>${mLabel(cur)}</b><button onclick="go(1)">›</button></div>
+    <div class="row between" style="margin-top:10px">
+      <span class="mute">From <b>${nice(p.start)}</b></span>
+      <span class="row mute" style="gap:6px">till <input type="date" value="${M.till}" onchange="setTill(this.value)" style="width:150px;padding:5px 8px"></span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="chips">${S.emps.filter(e=>e.active).map(e=>`<button class="${e.id===who?'sel':''}" onclick="who='${e.id}';render()">${e.name}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:10px">
+      ${[['L','Leave'],['H','½ Leave'],['N','Night'],['C','Clear']].map(([k,t])=>`<button class="${pen===k?'sel':''}" onclick="pen='${k}';render()">${t}</button>`).join('')}
+    </div>
+    <div class="cal">${['M','T','W','T','F','S','S'].map(x=>`<div class="wd">${x}</div>`).join('')}${cells}</div>
+    <div class="legend"><span><b class="tL">L</b> leave ${inr(emp.leave)}</span><span><b class="tH">½</b> half ${inr(emp.leave/2)}</span><span><b class="tN">N</b> night +${inr(emp.night)}</span></div>
+  </div>
+  <div class="card">
+    <h2>Extra counts for ${emp.name} <span class="mute" style="font-weight:400">${hasAdj?'(includes entries from Excel)':'(without dates)'}</span></h2>
+    <div class="row between"><span>Leave days</span><span class="step"><button onclick="adj('l',-0.5)">−</button><span>${a.l||0}</span><button onclick="adj('l',0.5)">+</button></span></div>
+    <div class="row between" style="margin-top:8px"><span>Nights</span><span class="step"><button onclick="adj('n',-1)">−</button><span>${a.n||0}</span><button onclick="adj('n',1)">+</button></span></div>
+  </div>
+  ${vMonthTable(c)}`;
+}
+function vMonthTable(c){
+  return `<div class="card"><h2>${mLabel(c.k)} calculation</h2>
+  <table><tr><th>Name</th><th>Leave</th><th>− ₹</th><th>Nights</th><th>+ ₹</th></tr>
+  ${c.rows.map(r=>`<tr><td>${r.e.name}</td><td>${r.l}</td><td class="redt">${inr(r.lAmt)}</td><td>${r.n}</td><td class="green">${inr(r.nAmt)}</td></tr>`).join('')}
+  <tr class="tot"><td>Total</td><td></td><td class="redt">${inr(c.leave)}</td><td></td><td class="green">${inr(c.night)}</td></tr></table>
+  <div style="margin-top:12px">
+    <div class="row between"><span>Salary</span><span class="row" style="gap:6px">₹<input type="number" value="${c.salary}" onchange="setSal(this.value)" style="width:110px;text-align:right;padding:5px 8px"></span></div>
+    <div class="row between" style="margin-top:6px"><span>− Leave</span><span class="redt">${inr(c.leave)}</span></div>
+    <div class="row between" style="margin-top:6px"><span>+ Nights</span><span class="green">${inr(c.night)}</span></div>
+    <div class="row between" style="margin-top:8px;font-weight:700"><span>Earned this month</span><span>${inr(c.earned)}</span></div>
+    <div class="row between" style="margin-top:6px"><span>− Advances in this period (${c.advs.length})</span><span class="redt">${inr(c.adv)}</span></div>
+  </div></div>`;
+}
+function vAdv(){
+  const list=[...S.adv].sort((a,b)=>b.date.localeCompare(a.date));
+  const tot=S.adv.reduce((s,a)=>s+Number(a.amt),0);
+  return `<div class="card"><h2>Add advance</h2>
+    <div class="grid2"><div><label>Date</label><input type="date" id="aDate" value="${ds(new Date())}"></div>
+    <div><label>Amount ₹</label><input type="number" id="aAmt" inputmode="numeric" placeholder="1000"></div></div>
+    <div class="grid2" style="margin-top:8px"><div><label>Name</label><select id="aName">${S.emps.filter(e=>e.active).map(e=>`<option>${e.name}</option>`).join('')}<option>Other</option></select></div>
+    <div><label>Mode</label><select id="aMode"><option>Cash</option><option>Online</option><option>Petrol</option><option>Recharge</option><option>Other</option></select></div></div>
+    <button class="pri" style="width:100%;margin-top:10px" onclick="addAdv()">Add</button></div>
+  <div class="card"><div class="row between"><h2 style="margin:0">All advances</h2><b>${inr(tot)}</b></div>
+  ${list.map(a=>`<div class="adv"><div><b>${inr(a.amt)}</b> <span class="tag">${a.mode}</span><div class="mute">${nice(a.date)} ${a.date.slice(0,4)} · ${a.name}</div></div><button class="x" onclick="delAdv('${a.id}')">×</button></div>`).join('')}
+  </div>`;
+}
+function vSum(){
+  const L=ledger();
+  return `<div class="card"><div class="mute">Still to pay</div><div class="big ${L.due>=0?'green':'redt'}">${inr(L.due)}</div>
+  <div class="mute">${L.due>=0?'You owe the staff this amount':'Staff have taken this much extra'}</div></div>
+  <div class="card"><h2>Month by month</h2>
+  <table><tr><th>Month</th><th>Salary</th><th>−Leave</th><th>+Night</th><th>−Adv</th><th>Balance</th></tr>
+  ${L.months.map(c=>`<tr><td>${mLabel(c.k).replace(' 20',' ’')}</td><td>${inr(c.salary)}</td><td class="redt">${inr(c.leave)}</td><td class="green">${inr(c.night)}</td><td class="redt">${inr(c.adv)}</td><td><b>${inr(c.close)}</b></td></tr>`).join('')}
+  ${(()=>{const t=L.months.reduce((o,c)=>(o.s+=c.salary,o.l+=c.leave,o.n+=c.night,o.a+=c.adv,o),{s:0,l:0,n:0,a:0});return `<tr class="tot"><td>Total</td><td>${inr(t.s)}</td><td class="redt">${inr(t.l)}</td><td class="green">${inr(t.n)}</td><td class="redt">${inr(t.a)}</td><td></td></tr>`})()}
+  </table>
+  ${S.opening?`<p class="mute">Includes opening balance ${inr(S.opening)}</p>`:''}
+  ${L.later?`<p class="mute">Advances after the last month's end: ${inr(L.later)} (already taken off above)</p>`:''}
+  </div>
+  <div class="card"><h2>Per person (all months)</h2>
+  <table><tr><th>Name</th><th>Leave days</th><th>Nights</th><th>Advance taken</th></tr>
+  ${S.emps.map(e=>{let l=0,n=0;L.months.forEach(c=>{const r=c.rows.find(r=>r.e.id===e.id);l+=r.l;n+=r.n});const ad=S.adv.filter(a=>a.name===e.name).reduce((s,a)=>s+Number(a.amt),0);return `<tr><td>${e.name}</td><td>${l}</td><td>${n}</td><td>${inr(ad)}</td></tr>`}).join('')}
+  </table></div>`;
+}
+function vSet(){
+  return `<div class="card"><h2>Staff & rates</h2>
+  <div class="grid3"><label>Name</label><label>Leave ₹/day</label><label>Night ₹</label></div>
+  ${S.emps.map((e,i)=>`<div class="grid3" style="margin-bottom:8px"><input value="${e.name}" onchange="setEmp(${i},'name',this.value)"><input type="number" value="${e.leave}" onchange="setEmp(${i},'leave',+this.value)"><input type="number" value="${e.night}" onchange="setEmp(${i},'night',+this.value)"></div>`).join('')}
+  <p class="mute">Half-day leave = half of the leave rate.</p></div>
+  <div class="card"><h2>Defaults</h2>
+  <div class="grid2"><div><label>Monthly salary (all staff)</label><input type="number" value="${S.defaultSalary}" onchange="change({t:'set',f:'defaultSalary',v:+this.value});toast('Saved')"></div>
+  <div><label>Opening balance ₹</label><input type="number" value="${S.opening}" onchange="change({t:'set',f:'opening',v:+this.value});toast('Saved')"></div></div></div>
+  <div class="card"><h2>Google Sheet</h2>
+  <p class="mute" style="margin-top:0">${syncState||''}</p>
+  ${SHEET?`<a href="${SHEET}" target="_blank"><button style="width:100%">Open Google Sheet</button></a>`:''}
+  <div class="grid2" style="margin-top:8px"><button onclick="sync()">Sync now</button><button onclick="share()">Link for other phone</button></div>
+  <div class="grid2" style="margin-top:8px"><button onclick="csv()">Export CSV</button><button onclick="backup()">Download backup</button></div>
+  <button style="width:100%;margin-top:8px" onclick="CFG=null;render()">Change sheet link / secret word</button></div>`;
+}
+
+/* ---------- actions ---------- */
+function render(){setSync(syncState);if(!CFG||(!S&&tab!=='set')){$('#app').innerHTML=CFG?`<div class="card"><p>Loading from Google Sheet…</p><p class="mute">${syncState}</p></div>`+vConnect():vConnect();hdr();return}$('#app').innerHTML={month:vMonth,adv:vAdv,sum:vSum,set:vSet}[tab]();hdr()}
+function vConnect(){return `<div class="card"><h2>Connect Google Sheet</h2><p class="mute" style="margin-top:0">Paste the Web app link from Apps Script and your secret word. Do this once on each phone.</p><label>Web app link (ends with /exec)</label><input id="cUrl" value="${CFG?CFG.url:''}" placeholder="https://script.google.com/macros/s/…/exec"><label style="margin-top:8px">Secret word</label><input id="cKey" value="${CFG?CFG.key:''}"><button class="pri" style="width:100%;margin-top:10px" onclick="connect()">Connect</button></div>`}
+function connect(){const u=$('#cUrl').value.trim(),k=$('#cKey').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(u)||!k)return toast('Check the link and secret word');CFG={url:u,key:k};localStorage.setItem(LS.cfg,JSON.stringify(CFG));if(CACHE&&CACHE._u!==u){CACHE=null;S=null}setSync('Connecting…');render();sync()}
+function go(n){cur=shift(cur,n);render()}
+function startMonth(){change({t:'month',k:cur,salary:S.defaultSalary,till:lastDay(cur)});render()}
+function setTill(v){if(!v)return;const p=period(cur);if(v<p.start){toast('Date is before month start');return render()}change({t:'month',k:cur,salary:S.months[cur].salary,till:v});render()}
+function setSal(v){change({t:'month',k:cur,salary:+v||0,till:S.months[cur].till});render()}
+function tap(d){
+  const x=Object.assign({l:0,n:0},(S.marks[d]||{})[who]);
+  if(pen==='L')x.l=x.l===1?0:1;else if(pen==='H')x.l=x.l===0.5?0:0.5;else if(pen==='N')x.n=x.n?0:1;else{x.l=0;x.n=0}
+  change({t:'mark',d,e:who,l:x.l,n:x.n});render();
+}
+function adj(f,d){const a=Object.assign({l:0,n:0},(S.adj[cur]||{})[who]);a[f]=Math.max(0,(a[f]||0)+d);change({t:'adj',m:cur,e:who,l:a.l,n:a.n});render()}
+function addAdv(){
+  const amt=+$('#aAmt').value,date=$('#aDate').value;if(!amt||!date)return toast('Enter date and amount');
+  change({t:'adv',a:{id:'a'+Date.now(),date,name:$('#aName').value,amt,mode:$('#aMode').value}});render();toast('Advance added');
+}
+function delAdv(id){const a=S.adv.find(x=>x.id===id);if(!a)return;
+  if(window._del!==id){window._del=id;return toast('Tap × again to delete '+inr(a.amt))}
+  change({t:'delAdv',id});window._del=null;render();toast('Deleted')}
+function setEmp(i,f,v){change({t:'emp',i,f,v});toast('Saved')}
+function dl(name,text,type){const b=new Blob([text],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function share(){const l=location.origin+location.pathname+'#u='+encodeURIComponent(CFG.url)+'&k='+encodeURIComponent(CFG.key);(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Link copied – send it to your other phone'),()=>prompt('Copy this link',l))}
+function backup(){dl('salary-backup-'+ds(new Date())+'.json',JSON.stringify(S,null,1),'application/json')}
+function csv(){
+  const L=ledger();let o='Month,From,Till,Salary,Leave,Nights,Advances,Balance\n';
+  L.months.forEach(c=>o+=[mLabel(c.k),c.p.start,c.p.end,c.salary,c.leave,c.night,c.adv,c.close].join(',')+'\n');
+  o+='\nMonth,Name,Leave days,Leave amount,Nights,Night amount\n';
+  L.months.forEach(c=>c.rows.forEach(r=>o+=[mLabel(c.k),r.e.name,r.l,r.lAmt,r.n,r.nAmt].join(',')+'\n'));
+  o+='\nDate,Name,Amount,Mode\n';[...S.adv].sort((a,b)=>a.date.localeCompare(b.date)).forEach(a=>o+=[a.date,a.name,a.amt,a.mode].join(',')+'\n');
+  dl('salary-'+ds(new Date())+'.csv',o,'text/csv');
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));render();scrollTo(0,0)});
+rebuild();if(S){cur=pickCur();who=S.emps[0].id;setSync(QUEUE.length?'Saving…':'')}
+render();sync();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
