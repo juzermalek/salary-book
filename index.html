@@ -63,13 +63,27 @@ label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}
 .x{border:none;background:none;color:var(--mute);padding:4px 8px;font-size:18px}
 .hidden{display:none}
 .sync{font-size:11px;opacity:.85}
+.dayhead{text-align:center}
+.dayhead .dn{font-size:40px;font-weight:750;line-height:1}
+.dayhead .dm{font-size:16px;margin-top:4px}
+.dayhead .dw{font-size:13px;color:var(--mute)}
+.pr{padding:12px 0;border-bottom:1px solid var(--line)}
+.pr:last-child{border-bottom:none}
+.pr .nm{font-weight:650;font-size:16px;margin-bottom:8px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;padding:10px 4px;font-size:14px}
+.seg button.p.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.seg button.h.on{background:var(--amber);border-color:var(--amber);color:#fff}
+.seg button.l.on{background:var(--red);border-color:var(--red);color:#fff}
+.seg button.n.on{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 </head>
 <body>
 <header><div class="row between"><h1>Salary Book</h1><span class="sync" id="sync"></span></div><div class="due" id="hdrDue"></div></header>
 <main id="app"></main>
 <nav>
-  <button data-tab="month" class="on">Attendance</button>
+  <button data-tab="today" class="on">Today</button>
+  <button data-tab="month">Month</button>
   <button data-tab="adv">Advances</button>
   <button data-tab="sum">Summary</button>
   <button data-tab="set">Settings</button>
@@ -188,9 +202,42 @@ function hdr(){if(!S){$('#hdrDue').textContent='';return}const L=ledger();$('#hd
 
 /* ---------- state ---------- */
 function pickCur(){const ks=monthKeys();const t=ds(new Date());for(const k of ks){if(t<=S.months[k].till)return k}const last=ks[ks.length-1];return last?shift(last,1):t.slice(0,7)}
-let tab='month', cur='', who='', pen='L';
+let tab='today', cur='', who='', pen='L', day=ds(new Date());
 
 /* ---------- views ---------- */
+const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function keyFor(d){for(const k of monthKeys()){const p=period(k);if(d>=p.start&&d<=p.end)return k}return null}
+function ensureFor(d){let ks=monthKeys(),g=0;while(ks.length&&S.months[ks[ks.length-1]].till<d&&g++<24){const k=shift(ks[ks.length-1],1);change({t:'month',k,salary:S.defaultSalary,till:lastDay(k)});ks=monthKeys()}}
+function vToday(){
+  const dt=pd(day),today=ds(new Date());
+  const k=keyFor(day);
+  const advs=S.adv.filter(a=>a.date===day);
+  const rows=S.emps.filter(e=>e.active).map(e=>{const m=(S.marks[day]||{})[e.id]||{};const l=m.l||0;
+    return `<div class="pr"><div class="nm">${e.name}</div><div class="seg">
+      <button class="p ${l===0?'on':''}" onclick="mark('${e.id}','l',0)">Present</button>
+      <button class="h ${l===0.5?'on':''}" onclick="mark('${e.id}','l',0.5)">½ Leave</button>
+      <button class="l ${l===1?'on':''}" onclick="mark('${e.id}','l',1)">Leave</button>
+      <button class="n ${m.n?'on':''}" onclick="mark('${e.id}','n',${m.n?0:1})">🌙 Night</button></div></div>`}).join('');
+  return `<div class="card"><div class="row between">
+    <button onclick="moveDay(-1)">‹</button>
+    <div class="dayhead"><div class="dn">${dt.getDate()}</div><div class="dm">${['January','February','March','April','May','June','July','August','September','October','November','December'][dt.getMonth()]} ${dt.getFullYear()}</div><div class="dw">${day===today?'Today · ':''}${WD[dt.getDay()]}</div></div>
+    <button onclick="moveDay(1)">›</button></div>
+    <div class="row" style="justify-content:center;margin-top:10px;gap:8px">
+      <input type="date" value="${day}" onchange="if(this.value){day=this.value;render()}" style="width:160px;padding:6px 8px">
+      ${day!==today?`<button onclick="day='${today}';render()">Today</button>`:''}</div>
+    <div class="mute" style="text-align:center;margin-top:6px">${k?'Counts in '+mLabel(k)+' salary':'Counts in next month (starts automatically)'}</div></div>
+  <div class="card"><h2>Attendance</h2>${rows}</div>
+  <div class="card"><h2>Advance</h2>
+    <div class="grid2"><div><label>Name</label><select id="aName">${S.emps.filter(e=>e.active).map(e=>`<option ${e.name===window._lastName?'selected':''}>${e.name}</option>`).join('')}<option>Other</option></select></div>
+    <div><label>Amount ₹</label><input type="number" id="aAmt" inputmode="numeric" placeholder="1000"></div></div>
+    <div class="chips" style="margin-top:8px" id="modes">${['Cash','Online','Petrol','Recharge'].map(x=>`<button class="${(window._mode||'Cash')===x?'sel':''}" onclick="window._mode='${x}';this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('sel',b===this))">${x}</button>`).join('')}</div>
+    <input type="hidden" id="aDate" value="${day}">
+    <button class="pri" style="width:100%;margin-top:10px" onclick="addAdv(true)">Add advance</button>
+    ${advs.length?`<div style="margin-top:10px">${advs.map(a=>`<div class="adv"><div><b>${inr(a.amt)}</b> <span class="tag">${a.mode}</span> <span class="mute">${a.name}</span></div><button class="x" onclick="delAdv('${a.id}')">×</button></div>`).join('')}</div>`:'<p class="mute" style="margin-bottom:0">No advance on this day.</p>'}
+  </div>`;
+}
+function moveDay(n){day=addDays(day,n);render()}
+function mark(e,f,v){const x=Object.assign({l:0,n:0},(S.marks[day]||{})[e]);x[f]=v;ensureFor(day);change({t:'mark',d:day,e,l:x.l,n:x.n});render()}
 function vMonth(){
   const exists=!!S.months[cur];
   if(!exists){
@@ -295,7 +342,7 @@ function vSet(){
 }
 
 /* ---------- actions ---------- */
-function render(){setSync(syncState);if(!CFG||(!S&&tab!=='set')){$('#app').innerHTML=CFG?`<div class="card"><p>Loading from Google Sheet…</p><p class="mute">${syncState}</p></div>`+vConnect():vConnect();hdr();return}$('#app').innerHTML={month:vMonth,adv:vAdv,sum:vSum,set:vSet}[tab]();hdr()}
+function render(){setSync(syncState);if(!CFG||(!S&&tab!=='set')){$('#app').innerHTML=CFG?`<div class="card"><p>Loading from Google Sheet…</p><p class="mute">${syncState}</p></div>`+vConnect():vConnect();hdr();return}$('#app').innerHTML={today:vToday,month:vMonth,adv:vAdv,sum:vSum,set:vSet}[tab]();hdr()}
 function vConnect(){return `<div class="card"><h2>Connect Google Sheet</h2><p class="mute" style="margin-top:0">Paste the Web app link from Apps Script and your secret word. Do this once on each phone.</p><label>Web app link (ends with /exec)</label><input id="cUrl" value="${CFG?CFG.url:''}" placeholder="https://script.google.com/macros/s/…/exec"><label style="margin-top:8px">Secret word</label><input id="cKey" value="${CFG?CFG.key:''}"><button class="pri" style="width:100%;margin-top:10px" onclick="connect()">Connect</button></div>`}
 function connect(){const u=$('#cUrl').value.trim(),k=$('#cKey').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(u)||!k)return toast('Check the link and secret word');CFG={url:u,key:k};localStorage.setItem(LS.cfg,JSON.stringify(CFG));if(CACHE&&CACHE._u!==u){CACHE=null;S=null}setSync('Connecting…');render();sync()}
 function go(n){cur=shift(cur,n);render()}
@@ -308,9 +355,9 @@ function tap(d){
   change({t:'mark',d,e:who,l:x.l,n:x.n});render();
 }
 function adj(f,d){const a=Object.assign({l:0,n:0},(S.adj[cur]||{})[who]);a[f]=Math.max(0,(a[f]||0)+d);change({t:'adj',m:cur,e:who,l:a.l,n:a.n});render()}
-function addAdv(){
-  const amt=+$('#aAmt').value,date=$('#aDate').value;if(!amt||!date)return toast('Enter date and amount');
-  change({t:'adv',a:{id:'a'+Date.now(),date,name:$('#aName').value,amt,mode:$('#aMode').value}});render();toast('Advance added');
+function addAdv(fromToday){
+  const amt=+$('#aAmt').value,date=$('#aDate').value;if(!amt||!date)return toast('Enter date and amount');ensureFor(date);
+  change({t:'adv',a:{id:'a'+Date.now(),date,name:$('#aName').value,amt,mode:fromToday?(window._mode||'Cash'):$('#aMode').value}});window._lastName=$('#aName').value;render();toast('Advance added');
 }
 function delAdv(id){const a=S.adv.find(x=>x.id===id);if(!a)return;
   if(window._del!==id){window._del=id;return toast('Tap × again to delete '+inr(a.amt))}
