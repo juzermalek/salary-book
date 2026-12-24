@@ -315,7 +315,8 @@ function vSum(){
     <select onchange="pickRange(this.value)"><option value="">Choose…</option><option value="all">All months</option>${L.months.slice().reverse().map(c=>`<option value="${c.k}">${mLabel(c.k)}</option>`).join('')}</select>
     <div class="grid2" style="margin-top:8px"><div><label>From</label><input type="date" id="stFrom" value="${window._stF||(L.months[0]?L.months[0].p.start:'')}" onchange="window._stF=this.value"></div>
     <div><label>To</label><input type="date" id="stTo" value="${window._stT||(L.months.length?L.months[L.months.length-1].p.end:'')}" onchange="window._stT=this.value"></div></div>
-    <button class="pri" style="width:100%;margin-top:10px" onclick="shareStatement()">Share on WhatsApp (image)</button></div>
+    <button class="pri" style="width:100%;margin-top:10px" onclick="sharePdf()">Share A4 PDF (for printing)</button>
+    <button style="width:100%;margin-top:8px" onclick="shareStatement()">Share as image</button></div>
   <div class="card"><div class="mute">Still to pay</div><div class="big ${L.due>=0?'green':'redt'}">${inr(L.due)}</div>
   <div class="mute">${L.due>=0?'You owe the staff this amount':'Staff have taken this much extra'}</div></div>
   <div class="card"><h2>Month by month</h2>
@@ -371,7 +372,7 @@ function delAdv(id){const a=S.adv.find(x=>x.id===id);if(!a)return;
 function setEmp(i,f,v){change({t:'emp',i,f,v});toast('Saved')}
 function dl(name,text,type){const b=new Blob([text],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}
 /* ---------- statement image ---------- */
-function statementCanvas(from,to){
+function statementData(from,to){
   if(!from||!to||from>to)return null;
   const L=ledger();const ms=L.months.filter(c=>c.p.start>=from&&c.p.end<=to);
   const first=ms[0],last=ms[ms.length-1];
@@ -401,6 +402,10 @@ function statementCanvas(from,to){
   const TA=advs.reduce((s,a)=>s+Number(a.amt),0);
   Tab('Advances ('+advs.length+')',['Date','Name','Mode','Amount'],advs.map(a=>{const d=pd(a.date);return [d.getDate()+' '+MN[d.getMonth()]+' '+String(d.getFullYear()).slice(2),a.name,a.mode,r(a.amt)]}),'lllr',[.26,.26,.24,.24],['Total','','',r(TA)]);
   const note=undatedLeft?['Sep–Dec 2026 leave and nights came from Excel without dates,','so they show only when the whole month is selected.']:'';
+  return {from,to,blocks,note,footLabel:ms.length?'Still to pay (till '+nice(last.p.end)+')':'Advances taken in this period',footValue:r(ms.length?last.close:TA)};
+}
+function statementCanvas(from,to){
+  const D=statementData(from,to);if(!D)return null;const {blocks,note}=D;const W=1080,P=56;
   // measure
   const RH=52,HH=50,TH=60,PB=26,GAP=34;
   const bh=b=>TH+HH+b.rows.length*RH+(b.tot?RH+8:0)+PB;
@@ -428,11 +433,93 @@ function statementCanvas(from,to){
   y-=GAP-30;
   // footer total
   g.fillStyle='#1f6f5c';g.beginPath();g.roundRect(P-16,y,W-2*P+32,140,22);g.fill();
-  g.fillStyle='#fff';F(30,500);g.fillText(ms.length?'Still to pay (till '+nice(last.p.end)+')':'Advances taken in this period',P+10,y+52);
-  F(56,800);g.fillText(r(ms.length?last.close:TA),P+10,y+115);
+  g.fillStyle='#fff';F(30,500);g.fillText(D.footLabel,P+10,y+52);
+  F(56,800);g.fillText(D.footValue,P+10,y+115);
   if(note){g.fillStyle='#77736b';F(22,400);note.forEach((s,i)=>g.fillText(s,P,y+228+i*32))}
   g.fillStyle='#77736b';F(22,400);g.fillText('Made on '+nice(ds(new Date()))+' '+new Date().getFullYear()+' · Salary Book',P,y+185);
   return cv;
+}
+/* ---------- A4 printable pages + PDF ---------- */
+function statementPages(from,to){
+  const D=statementData(from,to);if(!D)return null;
+  const W=1240,H=1754,M=90,TW=W-2*M; // A4 at 150 dpi
+  const pages=[];let g,y;
+  const made='Made on '+nice(ds(new Date()))+' '+new Date().getFullYear();
+  const range=nice(from)+' '+from.slice(0,4)+' – '+nice(to)+' '+to.slice(0,4);
+  const F=(s,w)=>g.font=(w||400)+' '+s+'px system-ui,-apple-system,Roboto,sans-serif';
+  const line=(x1,x2,yy,c,w)=>{g.strokeStyle=c;g.lineWidth=w||1.5;g.beginPath();g.moveTo(x1,yy);g.lineTo(x2,yy);g.stroke()};
+  const BOTTOM=H-M-40;
+  function newPage(){
+    const cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');pages.push(cv);
+    g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    if(pages.length===1){
+      g.fillStyle='#1d1c1a';F(46,750);g.fillText('Salary Statement',M,M+40);
+      F(24,400);g.fillStyle='#55524c';g.fillText('Period: '+range,M,M+82);
+      g.textAlign='right';g.fillText(made,W-M,M+82);g.textAlign='left';
+      g.fillStyle='#1f6f5c';g.fillRect(M,M+104,TW,4);y=M+160;
+    }else{
+      g.fillStyle='#55524c';F(20,600);g.fillText('Salary Statement · '+range,M,M+10);
+      line(M,W-M,M+26,'#cfcac0');y=M+70;
+    }
+  }
+  const clr=c=>/^−/.test(c)?'#b0281b':/^\+/.test(c)?'#17604e':'#1d1c1a';
+  newPage();
+  const RH=40,fsz=b=>b.head.length>5?20:22;
+  for(const b of D.blocks){
+    const xs=[];let acc=M;b.wid.forEach(w=>{xs.push([acc+8,acc+w*TW-8]);acc+=w*TW});
+    const cells=(arr,s,wt,col)=>{F(s,wt);arr.forEach((c,i)=>{g.fillStyle=typeof col==='function'?col(c):col;const a=b.al[i]==='r';g.textAlign=a?'right':'left';g.fillText(c,a?xs[i][1]:xs[i][0],y)});g.textAlign='left'};
+    const head=(contd)=>{g.fillStyle='#1d1c1a';F(28,700);g.fillText(b.title+(contd?' (contd.)':''),M,y);y+=22;
+      g.fillStyle='#eef3f1';g.fillRect(M,y,TW,40);y+=27;cells(b.head,18,700,'#17604e');y+=13;};
+    if(y+62+RH*2>BOTTOM)newPage();
+    head(false);
+    b.rows.forEach((rw,k)=>{
+      if(y+RH>BOTTOM){newPage();head(true)}
+      if(k%2){g.fillStyle='#faf9f6';g.fillRect(M,y,TW,RH)}
+      y+=27;cells(rw,fsz(b),400,clr);y+=RH-27;line(M,W-M,y,'#e6e2da',1);
+    });
+    if(b.tot){if(y+RH+6>BOTTOM){newPage();head(true)}line(M,W-M,y+1,'#1d1c1a',2);y+=30;cells(b.tot,fsz(b),700,clr);y+=RH-24}
+    y+=46;
+  }
+  // total box
+  if(y+130>BOTTOM)newPage();
+  g.strokeStyle='#1f6f5c';g.lineWidth=3;g.beginPath();g.roundRect(M,y,TW,110,14);g.stroke();
+  g.fillStyle='#17604e';F(24,600);g.fillText(D.footLabel,M+28,y+42);
+  F(44,800);g.textAlign='right';g.fillText(D.footValue,W-M-28,y+74);g.textAlign='left';
+  y+=110;
+  if(D.note){g.fillStyle='#77736b';F(18,400);D.note.forEach((s,i)=>{g.fillText(s,M,y+34+i*26)})}
+  // page numbers + signature line on last page
+  const n=pages.length;
+  pages.forEach((cv,i)=>{const c=cv.getContext('2d');c.fillStyle='#8a867e';c.font='400 18px system-ui,Roboto,sans-serif';c.textAlign='center';c.fillText('Page '+(i+1)+' of '+n,W/2,H-M/2);c.textAlign='left'});
+  const c=pages[n-1].getContext('2d');c.strokeStyle='#9a958c';c.lineWidth=1.5;
+  [[M,'Given by'],[W-M-360,'Received by']].forEach(([x,t])=>{c.beginPath();c.moveTo(x,H-M-70);c.lineTo(x+360,H-M-70);c.stroke();c.fillStyle='#55524c';c.font='400 18px system-ui,Roboto,sans-serif';c.fillText(t,x,H-M-44)});
+  return pages;
+}
+function makePdf(pages){
+  const enc=new TextEncoder();const parts=[];let len=0;const offs=[];
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,body)=>{offs[n]=len;push(n+' 0 obj\n');body();push('\nendobj\n')};
+  const imgs=pages.map(cv=>{const d=atob(cv.toDataURL('image/jpeg',0.92).split(',')[1]);const u=new Uint8Array(d.length);for(let i=0;i<d.length;i++)u[i]=d.charCodeAt(i);return {u,w:cv.width,h:cv.height}});
+  const N=pages.length;push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>push('<< /Type /Pages /Count '+N+' /Kids ['+imgs.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
+  imgs.forEach((im,i)=>{const p=3+i*3;const cs='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    obj(p,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 '+(p+2)+' 0 R >> >> /Contents '+(p+1)+' 0 R >>'));
+    obj(p+1,()=>push('<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream'));
+    obj(p+2,()=>{push('<< /Type /XObject /Subtype /Image /Width '+im.w+' /Height '+im.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.u.length+' >>\nstream\n');push(im.u);push('\nendstream')});
+  });
+  const total=3+N*3;const xref=len;
+  push('xref\n0 '+total+'\n0000000000 65535 f \n');for(let i=1;i<total;i++)push(String(offs[i]).padStart(10,'0')+' 00000 n \n');
+  push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function shareFile(blob,name,type){
+  const file=new File([blob],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Salary statement'});return}catch(e){if(e.name==='AbortError')return}}
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('File downloaded – share or print it from Downloads');
+}
+async function sharePdf(){
+  const from=$('#stFrom').value,to=$('#stTo').value;const pages=statementPages(from,to);if(!pages)return toast('Check the From and To dates');
+  await shareFile(makePdf(pages),'salary-statement-'+from+'-to-'+to+'.pdf','application/pdf');
 }
 function pickRange(v){if(!v)return;const L=ledger();const ms=v==='all'?L.months:L.months.filter(c=>c.k===v);if(!ms.length)return;window._stF=ms[0].p.start;window._stT=ms[ms.length-1].p.end;$('#stFrom').value=window._stF;$('#stTo').value=window._stT}
 async function shareStatement(){
